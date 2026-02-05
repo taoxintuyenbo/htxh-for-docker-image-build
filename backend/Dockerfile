@@ -1,7 +1,5 @@
-FROM php:8.4-fpm-alpine
+FROM php:8.4-cli-alpine
 
-COPY ./php-fpm-www.conf /usr/local/etc/php-fpm.d/www.conf
- 
 RUN apk add --no-cache \
     libpng \
     libjpeg-turbo \
@@ -9,7 +7,7 @@ RUN apk add --no-cache \
     libzip \
     zlib \
     git \
-    supervisor \
+    curl \
     && apk add --no-cache --virtual .build-deps \
         libpng-dev \
         libjpeg-turbo-dev \
@@ -23,21 +21,20 @@ RUN apk add --no-cache \
     && docker-php-ext-install -j$(nproc) pdo_mysql gd zip \
     && apk del .build-deps
 
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+RUN curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/bin --filename=composer
 
 WORKDIR /var/www
 
 COPY . .
-COPY .env.example .env
 
 RUN composer install --no-interaction --prefer-dist --no-dev
 
-RUN mkdir -p storage bootstrap/cache /var/log/supervisor \
-    && chown -R www-data:www-data storage bootstrap/cache /var/log/supervisor /var/www
+RUN mkdir -p storage bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache /var/www \
+    && chmod -R 775 storage bootstrap/cache
 
-COPY supervisord.conf /etc/supervisord.conf
-
-EXPOSE 9000
+EXPOSE 8000
 
 USER www-data
-CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf"]
+
+CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
